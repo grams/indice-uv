@@ -1,0 +1,16 @@
+{
+  "name": "indice-uv-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Suite de tests Playwright pour l'app Indice UV (PWA statique)",
+  "scripts": {
+    "serve": "node scripts/serve.js",
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.48.0"
+  }
+}

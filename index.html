@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B1220">
+<title>Indice UV</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+  :root{
+    --ink:#0B1220; --slate:#152134; --card:#1B2A40; --line:#2A3B54;
+    --text:#EDF2F8; --muted:#8A9BB3; --sky:#57B8E6;
+    /* Échelle UV (OMS / Météo-France) */
+    --uv0:#3EA72D; --uv1:#F5C518; --uv2:#F07A17; --uv3:#E23B33; --uv4:#8E5BD0;
+    --mono:ui-monospace,"SF Mono","JetBrains Mono","Cascadia Code",Menlo,Consolas,monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%}
+  body{
+    background:var(--ink); color:var(--text); font-family:var(--sans);
+    display:flex; flex-direction:column; min-height:100dvh;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  header{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 18px 8px}
+  .place{display:flex; align-items:center; gap:8px; min-width:0; cursor:pointer}
+  .place .pin{color:var(--sky); font-size:16px; flex:none}
+  .place .label{font-weight:700; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .place .chev{color:var(--muted); font-size:12px; flex:none}
+  .updated{font-size:11px; color:var(--muted); font-family:var(--mono); text-align:right; flex:none}
+  .offline{color:var(--sky)}
+  .warn{color:var(--uv1)}
+
+  main{padding:6px 14px 18px; display:flex; flex-direction:column; gap:14px}
+
+  /* Cadran UV actuel */
+  .now{
+    background:var(--card); border:1px solid var(--line); border-radius:20px; overflow:hidden;
+    position:relative;
+  }
+  .now .band{height:6px; width:100%}
+  .now .body{display:grid; grid-template-columns:auto 1fr; gap:18px; align-items:center; padding:18px 20px}
+  .gauge{
+    width:104px; height:104px; border-radius:50%; flex:none; position:relative;
+    display:flex; align-items:center; justify-content:center;
+    background:conic-gradient(var(--lvl) calc(var(--pct)*1%), #22324a 0);
+  }
+  .gauge::after{content:""; position:absolute; inset:9px; border-radius:50%; background:var(--card)}
+  .gauge .val{position:relative; z-index:1; font-family:var(--mono); font-weight:700; font-size:38px; line-height:1; color:var(--lvl)}
+  .gauge .uvtag{position:relative; z-index:1; font-size:9px; letter-spacing:.14em; color:var(--muted); margin-top:3px; font-weight:700}
+  .now .meta{min-width:0}
+  .now .lvlname{font-size:22px; font-weight:800; color:var(--lvl); line-height:1.1}
+  .now .sub{font-size:12px; color:var(--muted); margin-top:2px; font-family:var(--mono)}
+  .now .reco{font-size:13px; color:var(--text); margin-top:9px; line-height:1.35}
+
+  .peak{display:flex; align-items:center; gap:8px; padding:11px 20px 15px; border-top:1px solid var(--line); font-size:13px; color:var(--muted)}
+  .peak b{color:var(--text); font-weight:700}
+  .peak .dot{width:10px; height:10px; border-radius:50%; flex:none}
+
+  /* Courbe horaire */
+  .card{background:var(--card); border:1px solid var(--line); border-radius:18px; padding:14px 16px 10px}
+  .card h3{margin:0 0 10px; font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); font-weight:700}
+  .chart{width:100%; height:132px; display:block}
+  .chart text{font-family:var(--mono); font-size:9px; fill:var(--muted)}
+
+  /* Prévisions 3 jours */
+  .days{display:grid; grid-template-columns:repeat(3,1fr); gap:8px}
+  .day{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px 10px; text-align:center}
+  .day .dname{font-size:12px; color:var(--muted); text-transform:capitalize}
+  .day .ddate{font-size:10px; color:var(--muted); font-family:var(--mono); margin-top:1px}
+  .day .dpill{margin:9px auto 4px; width:44px; height:44px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-family:var(--mono); font-weight:700; font-size:19px; color:#0B1220}
+  .day .dlvl{font-size:10px; font-weight:700}
+
+  /* Échelle pédagogique */
+  .scale{background:var(--card); border:1px solid var(--line); border-radius:18px; padding:14px 16px}
+  .scale h3{margin:0 0 4px; font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); font-weight:700}
+  .scale .src{font-size:11px; color:var(--muted); margin:0 0 12px}
+  .lvl{display:grid; grid-template-columns:auto auto 1fr; gap:12px; align-items:start; padding:9px 0; border-top:1px solid var(--line)}
+  .lvl:first-of-type{border-top:none}
+  .lvl.on{margin:0 -8px; padding:9px 8px; background:#0d1728; border-radius:10px; border-top:none}
+  .lvl .sw{width:14px; height:14px; border-radius:4px; margin-top:2px}
+  .lvl .rng{font-family:var(--mono); font-weight:700; font-size:13px; width:38px}
+  .lvl .txt .n{font-weight:700; font-size:13px}
+  .lvl .txt .r{font-size:12px; color:var(--muted); margin-top:2px; line-height:1.35}
+
+  .empty{padding:40px 24px; text-align:center; color:var(--muted); line-height:1.5}
+  .empty button{margin-top:16px}
+  button.cta{
+    border:none; background:var(--sky); color:#06121c; font-weight:700; font-size:15px;
+    padding:13px 20px; border-radius:12px; cursor:pointer; font-family:var(--sans);
+  }
+  button.cta:active{filter:brightness(.92)}
+  .ghost{background:transparent; border:1px solid var(--line); color:var(--text)}
+
+  /* Sheet recherche de ville */
+  .sheet-bg{position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; z-index:20}
+  .sheet-bg.open{display:block}
+  .sheet{
+    position:fixed; left:0; right:0; bottom:0; z-index:21; background:var(--slate);
+    border-radius:18px 18px 0 0; max-height:82dvh; display:none; flex-direction:column;
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  .sheet.open{display:flex}
+  .sheet h2{margin:0; padding:16px 18px 6px; font-size:16px}
+  .sheet .hint{padding:0 18px 10px; color:var(--muted); font-size:12px}
+  .geobtn{margin:0 12px 8px; padding:13px; display:flex; align-items:center; justify-content:center; gap:8px;
+    background:#0d1728; border:1px solid var(--line); border-radius:12px; color:var(--sky); font-weight:700; cursor:pointer; font-size:14px}
+  .search{margin:4px 12px 6px}
+  .search input{width:100%; padding:12px 14px; border-radius:10px; border:1px solid var(--line); background:#0d1728; color:var(--text); font-size:15px; font-family:var(--sans)}
+  .results{overflow:auto; padding:0 12px 14px; display:flex; flex-direction:column; gap:4px; flex:1 1 0; min-height:120px}
+  .result{display:flex; align-items:baseline; gap:10px; padding:12px; border-radius:10px; cursor:pointer}
+  .result:active{background:#0d1728}
+  .result .rc{font-weight:700; font-size:15px}
+  .result .rn{font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+  <header>
+    <div class="place" id="placeBtn">
+      <span class="pin">📍</span>
+      <span class="label" id="placeLabel">…</span>
+      <span class="chev">▾</span>
+    </div>
+    <div class="updated" id="updated"></div>
+  </header>
+
+  <main id="main"></main>
+
+  <!-- Sheet lieu -->
+  <div class="sheet-bg" id="sheetBg"></div>
+  <div class="sheet" id="sheet">
+    <h2>Choisir un lieu</h2>
+    <div class="hint">Ta position, ou cherche une ville (Hanoï, Siem Reap, Phnom Penh…).</div>
+    <div class="geobtn" id="geoBtn">📍 Utiliser ma position</div>
+    <div class="search"><input id="search" placeholder="Rechercher une ville…" autocomplete="off"></div>
+    <div class="results" id="results"></div>
+  </div>
+
+<script>
+"use strict";
+
+/* ================= Sources (Open-Meteo — gratuit, sans clé, CORS ouvert) ================= */
+const FORECAST = "https://api.open-meteo.com/v1/forecast";
+const GEOCODE  = "https://geocoding-api.open-meteo.com/v1/search";
+
+/* ================= Échelle UV (OMS / Météo-France) ================= */
+// Bornes sur la valeur brute : 0-2 faible, 3-5 modéré, 6-7 élevé, 8-10 très élevé, 11+ extrême.
+const LEVELS = [
+  {name:"Faible",     range:"0-2",  color:"var(--uv0)", hex:"#3EA72D",
+   reco:"Aucune protection nécessaire. Tu peux rester dehors sans risque.",
+   full:"Pas de protection requise. Lunettes de soleil par forte clarté."},
+  {name:"Modéré",     range:"3-5",  color:"var(--uv1)", hex:"#F5C518",
+   reco:"Protection conseillée : chapeau, lunettes, crème SPF 30, ombre entre 12h et 16h.",
+   full:"Chapeau, lunettes, crème SPF 30. Recherche l'ombre au milieu de journée."},
+  {name:"Élevé",      range:"6-7",  color:"var(--uv2)", hex:"#F07A17",
+   reco:"Protection nécessaire : SPF 30-50+, chapeau, lunettes. Évite le soleil 11h-17h.",
+   full:"SPF 30-50+ toutes les 2h, chapeau, lunettes, t-shirt. Évite le soleil 11h-17h."},
+  {name:"Très élevé", range:"8-10", color:"var(--uv3)", hex:"#E23B33",
+   reco:"Protection renforcée : SPF 50+, vêtements couvrants. Évite le soleil 11h-17h.",
+   full:"SPF 50+, vêtements couvrants, chapeau, lunettes. Peau claire : coup de soleil en moins de 15 min."},
+  {name:"Extrême",    range:"11+",  color:"var(--uv4)", hex:"#8E5BD0",
+   reco:"Danger : évite toute exposition. SPF 50+, ombre, vêtements couvrants, chapeau, lunettes.",
+   full:"Toute exposition est dangereuse. Reste à l'ombre, protection maximale indispensable."},
+];
+// Niveau calculé sur l'indice arrondi (comme l'OMS le publie) : le chiffre
+// affiché et son libellé partagent ainsi toujours la même tranche que l'échelle.
+function levelOf(uv){
+  if(uv==null || !isFinite(uv)) return LEVELS[0];
+  const u = Math.round(uv);
+  if(u < 3)  return LEVELS[0];
+  if(u < 6)  return LEVELS[1];
+  if(u < 8)  return LEVELS[2];
+  if(u < 11) return LEVELS[3];
+  return LEVELS[4];
+}
+
+/* ================= État ================= */
+let place = null;   // { lat, lon, label, mine } — mine=true si géoloc (pas de nom de ville)
+let data  = null;   // { current, hourly:{time,uv}, daily:{time,uvmax}, ts, tzOffset }
+let fromCache = false;
+
+/* ================= Hash <-> lieu (bookmarkable) ================= */
+// #lat,lon[,Nom]. Sans hash : dernière position mémorisée, sinon géoloc.
+const LAST_PLACE = "uvPlace";
+function round4(x){ return Math.round(x*1e4)/1e4; }
+function parseHash(){
+  const raw = decodeURIComponent(location.hash.replace(/^#/,"")).trim();
+  if(raw){
+    const p = raw.split(",");
+    const lat = parseFloat(p[0]), lon = parseFloat(p[1]);
+    if(isFinite(lat) && isFinite(lon)){
+      const label = p.slice(2).join(",").trim();
+      return {lat, lon, label: label || null, mine: !label};
+    }
+  }
+  try{ return JSON.parse(localStorage.getItem(LAST_PLACE)||"null"); }catch(e){ return null; }
+}
+function writeHash(){
+  if(!place) return;
+  const parts = [round4(place.lat), round4(place.lon)];
+  if(place.label) parts.push(place.label);
+  const h = "#" + parts.join(",");
+  if(location.hash !== h) history.replaceState(null,"",h);
+  try{ localStorage.setItem(LAST_PLACE, JSON.stringify(place)); }catch(e){}
+}
+
+/* ================= Cache données (offline) ================= */
+const dataKey = p => `uv:${round4(p.lat)},${round4(p.lon)}`;
+function saveData(){
+  if(!place || !data) return;
+  try{ localStorage.setItem(dataKey(place), JSON.stringify(data)); }catch(e){}
+}
+function loadCachedData(){
+  if(!place) return false;
+  try{
+    const c = JSON.parse(localStorage.getItem(dataKey(place))||"null");
+    if(c){ data = c; fromCache = true; return true; }
+  }catch(e){}
+  return false;
+}
+
+/* ================= Récupération des données ================= */
+async function fetchForecast(lat, lon){
+  const url = `${FORECAST}?latitude=${lat}&longitude=${lon}`
+    + `&current=uv_index&hourly=uv_index&daily=uv_index_max`
+    + `&timezone=auto&forecast_days=4`;
+  const r = await fetch(url, {cache:"no-store"});
+  if(!r.ok) throw new Error("forecast "+r.status);
+  const j = await r.json();
+  return {
+    current: j.current?.uv_index ?? null,
+    currentTime: j.current?.time ?? null,
+    hourly: { time: j.hourly?.time || [], uv: j.hourly?.uv_index || [] },
+    daily:  { time: j.daily?.time  || [], uvmax: j.daily?.uv_index_max || [] },
+    tzOffset: j.utc_offset_seconds ?? 0,
+    ts: Date.now(),
+  };
+}
+async function loadData(){
+  const had = loadCachedData();      // affiche vite le dernier instantané
+  if(had) render();
+  try{
+    data = await fetchForecast(place.lat, place.lon);
+    fromCache = false;
+    saveData();
+  }catch(e){
+    if(!had){ data = null; }          // rien en cache et pas de réseau
+  }
+  render();
+}
+
+/* ================= Temps local du lieu (via utc_offset renvoyé par l'API) ================= */
+// "Maintenant" à l'heure du lieu observé, indépendant du fuseau de l'appareil :
+// on décale l'instant UTC de l'offset du lieu, puis on lit les champs UTC —
+// qui donnent alors l'heure murale locale du lieu. L'API renvoie ses
+// horodatages ISO sans fuseau, déjà exprimés dans cette même heure locale.
+function nowAtPlace(){
+  if(!data) return new Date();
+  return new Date(Date.now() + data.tzOffset*1000);
+}
+function localHourOfNow(){
+  const d = nowAtPlace();
+  return d.getUTCHours() + d.getUTCMinutes()/60;
+}
+function todayISOAtPlace(){
+  return nowAtPlace().toISOString().slice(0,10);
+}
+
+/* ================= Rendu ================= */
+const DAYS = ["dimanche","lundi","mardi","mercredi","jeudi","vendredi","samedi"];
+const MONTHS = ["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
+
+function render(){
+  writeHash();
+  document.getElementById("placeLabel").textContent =
+    place ? (place.label || "Ma position") : "Aucun lieu";
+
+  const up = document.getElementById("updated");
+  if(data && data.current!=null){
+    const t = new Date(data.ts);
+    const hh = String(t.getHours()).padStart(2,"0"), mm = String(t.getMinutes()).padStart(2,"0");
+    up.innerHTML = (fromCache?'<span class="offline">hors-ligne · </span>':'') + `maj ${hh}:${mm}`;
+  }else{
+    up.innerHTML = "";
+  }
+
+  const main = document.getElementById("main");
+  if(!place){
+    main.innerHTML = `<div class="empty">
+      Pour afficher l'indice UV, on a besoin de savoir où tu es.
+      <div><button class="cta" id="emptyGeo">📍 Utiliser ma position</button></div>
+      <div style="margin-top:10px"><button class="cta ghost" id="emptySearch">Chercher une ville</button></div>
+    </div>`;
+    document.getElementById("emptyGeo").onclick = requestGeo;
+    document.getElementById("emptySearch").onclick = openSheet;
+    return;
+  }
+  if(!data){
+    main.innerHTML = `<div class="empty">
+      Pas de données pour <b>${place.label||"cette position"}</b>.<br>Connexion requise pour le premier chargement.
+      <div><button class="cta" id="retry">Réessayer</button></div>
+    </div>`;
+    document.getElementById("retry").onclick = loadData;
+    return;
+  }
+
+  const cur = data.current;
+  const lvl = levelOf(cur);
+  const pct = Math.min(100, (cur/11)*100);
+  const peak = todayPeak();
+
+  main.innerHTML = `
+    <section class="now" style="--lvl:${lvl.color}">
+      <div class="band" style="background:${lvl.color}"></div>
+      <div class="body">
+        <div class="gauge" style="--lvl:${lvl.color}; --pct:${pct}">
+          <div class="val">${fmtUv(cur)}</div>
+          <div class="uvtag">INDICE UV</div>
+        </div>
+        <div class="meta">
+          <div class="lvlname">${lvl.name}</div>
+          <div class="sub">maintenant · ${place.label||"ma position"}</div>
+          <div class="reco">${lvl.reco}</div>
+        </div>
+      </div>
+      ${peak ? `<div class="peak">
+        <span class="dot" style="background:${levelOf(peak.uv).color}"></span>
+        Pic aujourd'hui : <b>&nbsp;${fmtUv(peak.uv)} (${levelOf(peak.uv).name})</b>&nbsp; vers <b>${peak.hour}h</b>
+      </div>` : ``}
+    </section>
+
+    ${chartCard()}
+
+    <div class="days">${daysCards()}</div>
+
+    <section class="scale">
+      <h3>Comprendre l'indice UV</h3>
+      <p class="src">Échelle mondiale OMS, utilisée par Météo-France.</p>
+      ${LEVELS.map(l => `
+        <div class="lvl ${l===lvl?'on':''}">
+          <span class="sw" style="background:${l.color}"></span>
+          <span class="rng">${l.range}</span>
+          <span class="txt"><span class="n" style="color:${l.color}">${l.name}</span><span class="r">${l.full}</span></span>
+        </div>`).join("")}
+    </section>
+  `;
+}
+
+function fmtUv(u){ return (u==null||!isFinite(u)) ? "—" : String(Math.round(u)); }
+
+// Pic UV de la journée courante (heure locale du lieu).
+function todayPeak(){
+  const {time, uv} = data.hourly;
+  const day = todayISOAtPlace();
+  let best = null;
+  for(let i=0;i<time.length;i++){
+    if(!time[i].startsWith(day)) continue;
+    if(best==null || uv[i] > best.uv) best = { uv: uv[i], hour: parseInt(time[i].slice(11,13),10) };
+  }
+  return (best && best.uv>=1) ? best : null;
+}
+
+// Courbe horaire de la journée courante (aire + ligne, bandes de couleur, marqueur "maintenant").
+function chartCard(){
+  const {time, uv} = data.hourly;
+  const day = todayISOAtPlace();
+  const pts = [];
+  for(let i=0;i<time.length;i++){
+    if(time[i].startsWith(day)) pts.push({ h: parseInt(time[i].slice(11,13),10), uv: uv[i] });
+  }
+  if(pts.length < 2) return "";
+
+  const W=320, H=132, padL=6, padR=6, padT=10, padB=20;
+  const iw = W-padL-padR, ih = H-padT-padB;
+  const maxUv = Math.max(11, Math.ceil(Math.max(...pts.map(p=>p.uv))));
+  const x = h => padL + (h/23)*iw;
+  const y = u => padT + ih - (Math.min(u,maxUv)/maxUv)*ih;
+
+  // Bandes horizontales de niveau (repères de couleur en fond).
+  const bands = [[0,3,"--uv0"],[3,6,"--uv1"],[6,8,"--uv2"],[8,11,"--uv3"],[11,maxUv,"--uv4"]];
+  const bandSvg = bands.filter(b=>b[0]<maxUv).map(([a,b,c])=>{
+    const yTop=y(Math.min(b,maxUv)), yBot=y(a);
+    return `<rect x="${padL}" y="${yTop}" width="${iw}" height="${Math.max(0,yBot-yTop)}" fill="var(${c})" opacity="0.10"/>`;
+  }).join("");
+
+  const line = pts.map((p,i)=>`${i?'L':'M'}${x(p.h).toFixed(1)},${y(p.uv).toFixed(1)}`).join(" ");
+  const area = `M${x(pts[0].h).toFixed(1)},${(padT+ih)} ` +
+    pts.map(p=>`L${x(p.h).toFixed(1)},${y(p.uv).toFixed(1)}`).join(" ") +
+    ` L${x(pts[pts.length-1].h).toFixed(1)},${(padT+ih)} Z`;
+
+  const nowH = localHourOfNow();
+  const showNow = nowH>=0 && nowH<=23;
+  const nowX = x(Math.max(0,Math.min(23,nowH)));
+  const curUv = data.current!=null ? data.current : (pts.find(p=>p.h===Math.round(nowH))||{}).uv;
+
+  const ticks = [0,6,12,18,23].map(h=>`<text x="${x(h)}" y="${H-6}" text-anchor="middle">${h}h</text>`).join("");
+
+  return `<section class="card">
+    <h3>Aujourd'hui, heure par heure</h3>
+    <svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Courbe de l'indice UV sur la journée">
+      ${bandSvg}
+      <path d="${area}" fill="var(--sky)" opacity="0.14"/>
+      <path d="${line}" fill="none" stroke="var(--sky)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+      ${showNow ? `<line x1="${nowX.toFixed(1)}" y1="${padT}" x2="${nowX.toFixed(1)}" y2="${padT+ih}" stroke="var(--text)" stroke-width="1" stroke-dasharray="3 3" opacity="0.5"/>
+        ${curUv!=null && isFinite(curUv) ? `<circle cx="${nowX.toFixed(1)}" cy="${y(curUv).toFixed(1)}" r="3.5" fill="var(--text)"/>`:``}` : ``}
+      ${ticks}
+    </svg>
+  </section>`;
+}
+
+// Cartes des 3 jours suivants (UV max + couleur + niveau).
+function daysCards(){
+  const {time, uvmax} = data.daily;
+  const cards = [];
+  for(let i=1;i<time.length && cards.length<3;i++){
+    const d = new Date(time[i]+"T00:00:00");
+    const lvl = levelOf(uvmax[i]);
+    cards.push(`<div class="day">
+      <div class="dname">${DAYS[d.getDay()]}</div>
+      <div class="ddate">${d.getDate()} ${MONTHS[d.getMonth()]}</div>
+      <div class="dpill" style="background:${lvl.color}">${fmtUv(uvmax[i])}</div>
+      <div class="dlvl" style="color:${lvl.color}">${lvl.name}</div>
+    </div>`);
+  }
+  return cards.join("");
+}
+
+/* ================= Géolocalisation ================= */
+function requestGeo(){
+  closeSheet();
+  if(!navigator.geolocation){ openSheet(); return; }
+  document.getElementById("placeLabel").textContent = "Localisation…";
+  navigator.geolocation.getCurrentPosition(
+    pos => { place = {lat:pos.coords.latitude, lon:pos.coords.longitude, label:null, mine:true}; loadData(); },
+    err => { if(!place) openSheet(); else render(); },
+    {enableHighAccuracy:false, timeout:10000, maximumAge:600000}
+  );
+}
+
+/* ================= Sheet lieu / recherche ================= */
+const sheet=document.getElementById("sheet"), sheetBg=document.getElementById("sheetBg");
+function openSheet(){ document.getElementById("results").innerHTML=""; document.getElementById("search").value=""; sheet.classList.add("open"); sheetBg.classList.add("open"); setTimeout(()=>document.getElementById("search").focus(),50); }
+function closeSheet(){ sheet.classList.remove("open"); sheetBg.classList.remove("open"); }
+document.getElementById("placeBtn").addEventListener("click", openSheet);
+document.getElementById("geoBtn").addEventListener("click", requestGeo);
+sheetBg.addEventListener("click", closeSheet);
+
+let searchTimer=null;
+document.getElementById("search").addEventListener("input", e=>{
+  clearTimeout(searchTimer);
+  const q = e.target.value.trim();
+  if(q.length<2){ document.getElementById("results").innerHTML=""; return; }
+  searchTimer = setTimeout(()=>doSearch(q), 250);
+});
+async function doSearch(q){
+  const el = document.getElementById("results");
+  try{
+    const r = await fetch(`${GEOCODE}?name=${encodeURIComponent(q)}&count=8&language=fr&format=json`);
+    const j = await r.json();
+    const res = j.results || [];
+    if(!res.length){ el.innerHTML = `<div class="rn" style="padding:14px">Aucune ville trouvée.</div>`; return; }
+    el.innerHTML = "";
+    res.forEach(c=>{
+      const parts = [c.admin1, c.country].filter(Boolean).join(", ");
+      const row = document.createElement("div"); row.className="result";
+      row.innerHTML = `<span class="rc">${c.name}</span><span class="rn">${parts}</span>`;
+      row.addEventListener("click", ()=>{
+        place = {lat:c.latitude, lon:c.longitude, label:c.name, mine:false};
+        data=null; fromCache=false; closeSheet(); loadData();
+      });
+      el.appendChild(row);
+    });
+  }catch(e){
+    el.innerHTML = `<div class="rn" style="padding:14px">Recherche indisponible (hors-ligne ?).</div>`;
+  }
+}
+
+window.addEventListener("hashchange", ()=>{ const p=parseHash(); if(p){ place=p; data=null; fromCache=false; loadData(); } });
+
+/* ================= Init ================= */
+(async function init(){
+  place = parseHash();
+  if(place){ await loadData(); }
+  else{ requestGeo(); render(); }
+  if("serviceWorker" in navigator){
+    try{ await navigator.serviceWorker.register("sw.js"); }catch(e){}
+  }
+})();
+</script>
+</body>
+</html>
