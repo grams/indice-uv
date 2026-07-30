@@ -59,6 +59,19 @@ test("affiche l'indice UV, la courbe, les 3 jours et l'échelle", async ({
   await expect(main.locator(".scale .lvl.on")).toContainText("Élevé");
 });
 
+test("échelle : le libellé du niveau et sa description sont sur deux lignes", async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.goto("/#48.85,2.35,Paris");
+  // Sans mise en page en colonne, les deux spans se collaient (« ModéréChapeau… »).
+  for (const row of await page.locator(".scale .lvl").all()) {
+    const name = await row.locator(".n").boundingBox();
+    const desc = await row.locator(".r").boundingBox();
+    expect(desc.y).toBeGreaterThanOrEqual(name.y + name.height);
+  }
+});
+
 test("le hash encode le lieu (bookmarkable)", async ({ page }) => {
   await mockApi(page);
   await page.goto("/#48.85,2.35,Paris");
