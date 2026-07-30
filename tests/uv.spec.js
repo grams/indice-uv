@@ -38,6 +38,20 @@ async function mockApi(page) {
   );
 }
 
+// L'app rend d'abord, puis enregistre le service worker (cf. init() dans
+// index.html) : `.now` visible ne garantit donc pas que le shell est en cache.
+// Sans attente, on coupait le réseau pendant que le worker installait encore, et
+// la navigation du reload partait sur le réseau — d'où un test instable.
+// Attendre `controller` couvre toute la séquence : il n'est renseigné qu'après
+// activation (via clients.claim), et l'activation implique addAll(SHELL) terminé
+// puisque install l'enveloppe dans waitUntil.
+// NB : le prédicat doit rester synchrone. waitForFunction n'attend pas une
+// fonction async — elle voit la Promise retournée, la juge truthy et rend la
+// main aussitôt. `controller` est justement lisible de façon synchrone.
+async function waitForServiceWorker(page) {
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+}
+
 test("affiche l'indice UV, la courbe, les 3 jours et l'échelle", async ({
   page,
 }) => {
@@ -83,6 +97,7 @@ test("fonctionne hors-ligne depuis le cache", async ({ page, context }) => {
   await mockApi(page);
   await page.goto("/#48.85,2.35,Paris");
   await expect(page.locator("#main .now")).toBeVisible();
+  await waitForServiceWorker(page);
   // Coupe le réseau : au rechargement, l'app doit rendre depuis le snapshot localStorage.
   await context.setOffline(true);
   await page.reload();
