@@ -70,6 +70,10 @@ test("fonctionne hors-ligne depuis le cache", async ({ page, context }) => {
   await mockApi(page);
   await page.goto("/#48.85,2.35,Paris");
   await expect(page.locator("#main .now")).toBeVisible();
+  // Le rechargement hors-ligne est servi par le service worker : attendre qu'il contrôle la page.
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  // Sous Firefox, une route Playwright active court-circuite le service worker.
+  await page.unrouteAll();
   // Coupe le réseau : au rechargement, l'app doit rendre depuis le snapshot localStorage.
   await context.setOffline(true);
   await page.reload();
