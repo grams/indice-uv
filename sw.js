@@ -1,5 +1,5 @@
 /* Service worker — chemins RELATIFS (sous-dossier github.io compatible) */
-const VERSION = "indice-uv-v1";
+const VERSION = "indice-uv-v2";
 const SHELL = [
   "./",
   "./index.html",
@@ -32,8 +32,8 @@ self.addEventListener("activate", (e) => {
 
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  const isForecast = /api\.open-meteo\.com/.test(url.host);
-  const isGeocode = /geocoding-api\.open-meteo\.com/.test(url.host);
+  const isForecast = url.hostname === "api.open-meteo.com";
+  const isGeocode = url.hostname === "geocoding-api.open-meteo.com";
 
   if (isForecast) {
     // Prévisions UV : réseau d'abord, cache en secours (préchargement 3 jours pour l'usage hors-ligne).
